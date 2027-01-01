@@ -87,6 +87,14 @@ def test_a_file_too_large_for_github_goes_on_in_parts(data_dir, output_dir, monk
     assert len(list(output_dir.rglob("*.jsonl"))) == 4
 
 
+def test_a_month_without_records_is_not_listed(data_dir, output_dir):
+    DataStore(data_dir).append([record(1, "con/a")])
+    (data_dir / "data/con/a/202609.jsonl").write_text("\n")
+    manifest = write_bundle(data_dir=data_dir, output_dir=output_dir, now=NOW)
+    assert manifest["repositories"] == {"con/a": ["202610"]}
+    assert not (output_dir / "con/202609.jsonl").exists()
+
+
 def test_there_is_a_manifest_before_there_are_records(data_dir, output_dir):
     assert write_bundle(data_dir=data_dir, output_dir=output_dir, now=NOW)["repositories"] == {}
 

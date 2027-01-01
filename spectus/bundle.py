@@ -49,8 +49,8 @@ class _JoinedFiles:
         """The number of parts of each file that is in more than one."""
         return {name: parts for name, parts in self._parts.items() if parts > 1}
 
-    def append(self, name: str, lines: typing.Iterable[str], /) -> None:
-        """Append lines to a file, going on in a new part whenever one is full."""
+    def append(self, name: str, lines: typing.Iterable[str], /) -> bool:
+        """Append lines to a file, going on in a new part whenever one is full, and return whether there were any."""
         file: typing.TextIO | None = None
         try:
             for line in lines:
@@ -71,6 +71,7 @@ class _JoinedFiles:
         finally:
             if file is not None:
                 file.close()
+        return file is not None
 
 
 def _clear(directory: pathlib.Path, /) -> None:
@@ -104,7 +105,6 @@ def write_bundle(*, data_dir: pathlib.Path, output_dir: pathlib.Path, now: datet
         for path in sorted((store.directory / repository).iterdir()):
             if not _MONTH_FILE.fullmatch(path.name):
                 continue
-            repositories.setdefault(repository, []).append(path.stem)
             with path.open() as file:
                 # A record keeps the name its repository had before it was renamed; it is filed under the one it has now
                 lines = (
@@ -112,7 +112,8 @@ def write_bundle(*, data_dir: pathlib.Path, output_dir: pathlib.Path, now: datet
                     for line in file
                     if line.strip()
                 )
-                joined.append(f"{repository.partition('/')[0]}/{path.stem}", lines)
+                if joined.append(f"{repository.partition('/')[0]}/{path.stem}", lines):
+                    repositories.setdefault(repository, []).append(path.stem)
 
     manifest: dict[str, typing.Any] = {
         "format": FORMAT,

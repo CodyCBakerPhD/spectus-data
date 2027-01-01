@@ -120,7 +120,7 @@ Repositories are scanned in chunks of 25, least recently checked first, so the n
 What GitHub fails to answer, or refuses, is asked about in smaller and smaller batches, until what fails is a single workflow or run.
 That one is reported as a warning and tried again by later scans for up to 35 days, and everything else goes on.
 A run is also held back, for up to a day, if GitHub does not answer about its workflow file or when it was re-run, since a record is never corrected.
-Only a rejected token, or GitHub being down altogether, fails the scan.
+Only a rejected token, or GitHub being down altogether, fails the scan, and so does any refusal for as long as nothing has been recorded at all, since the token is then likely the wrong kind.
 
 Each run writes a summary of what it found and what it spent: REST requests and how many were `304`, and GraphQL points.
 

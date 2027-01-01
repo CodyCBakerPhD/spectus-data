@@ -54,8 +54,6 @@ REPOSITORIES_PER_LOOKUP = 50
 REST_THREADS = 8
 # Far more than it takes to narrow a batch down to an item GitHub cannot answer about: GitHub itself must be down
 OUTAGES_IN_A_ROW = 25
-# As many runs as it takes, with not one answered about, to say that the token is not allowed to read them
-REFUSED_RUNS = 10
 
 T = typing.TypeVar("T")
 
@@ -111,8 +109,7 @@ class ScanResult:
     # Old name to new name
     renamed: dict[str, str] = dataclasses.field(default_factory=dict)
     pending: int = 0
-    # How many runs GitHub answered about, and why it did not about each of the others
-    answered: int = 0
+    # Why GitHub did not answer about each repository, workflow, or run that it did not
     refusals: list[str] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
     stopped_early: str | None = None
@@ -202,8 +199,9 @@ class Scanner:
             result.failed = str(exception)
 
         self._cache.save()
-        if result.failed is None and not result.answered and len(result.refusals) >= REFUSED_RUNS:
-            result.failed = f"GitHub answered about none of {len(result.refusals)} runs: {result.refusals[0]}"
+        # Once there are records, the token works, and what it is refused is for the warnings alone
+        if result.failed is None and result.refusals and not self._store.repositories():
+            result.failed = f"no run was recorded, and GitHub did not answer everything: {result.refusals[0]}"
         result.pending = sum(len(state["pending"]) for state in self._cache.state.values())
         return result
 
@@ -432,6 +430,7 @@ class Scanner:
             for repository, probe in zip(repositories, executor.map(self._probe, repositories), strict=True):
                 if isinstance(probe, GitHubError):
                     self._tolerate(probe)
+                    result.refusals.append(str(probe)[:300])
                     result.warnings.append(f"{repository}: workflow runs are not accessible ({probe.status or probe})")
                     continue
                 self._outages_in_a_row = 0
@@ -442,6 +441,7 @@ class Scanner:
             for repository, listed in zip(changed, executor.map(self._list_workflows, changed), strict=True):
                 if isinstance(listed, GitHubError):
                     self._tolerate(listed)
+                    result.refusals.append(str(listed)[:300])
                     result.warnings.append(f"{repository}: workflows are not accessible ({listed.status or listed})")
                     del chunk.probes[repository]
                     continue
@@ -472,6 +472,7 @@ class Scanner:
         while queue:
             batch, queue = queue[: queries.WORKFLOWS_PER_QUERY], queue[queries.WORKFLOWS_PER_QUERY :]
             answered, unanswered = self._in_halves(batch, ask)
+            result.refusals += unanswered.values()
             for workflow_id, reason in unanswered.items():
                 chunk.incomplete.add(repository_of[workflow_id])
                 result.warnings.append(
@@ -529,7 +530,6 @@ class Scanner:
                     chunk.pending[node_id] = batch[node_id]
                 else:
                     new_records.append(record)
-            result.answered += len(answered)
             result.refusals += unanswered.values()
             for node_id, reason in unanswered.items():
                 result.warnings.append(f"{batch[node_id]}: GitHub did not answer about the run {node_id} ({reason})")

@@ -772,15 +772,41 @@ def test_unexplained_errors_throughout_are_an_outage(github, make_scanner):
     assert "Something went wrong" in result.failed
 
 
+REFUSAL = graphql_error(type="FORBIDDEN", message="Resource not accessible by personal access token")
+
+
 def test_a_token_that_may_not_read_any_run_fails_the_scan(github, make_scanner):
-    refusal = graphql_error(type="FORBIDDEN", message="Resource not accessible by personal access token")
-    for run in add_hourly_runs(github, "con/spectus", 30):
-        github.unanswerable[run.node_id] = refusal
-    result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
-    assert "none of 30 runs" in result.failed
-    assert "not accessible by personal access token" in result.failed
+    runs = add_hourly_runs(github, "con/spectus", 30)
+    github.unanswerable |= {run.node_id: REFUSAL for run in runs}
+    for _ in range(2):
+        result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
+        assert "no run was recorded" in result.failed
+        assert "not accessible by personal access token" in result.failed
 
     # They are recorded once it may
     github.unanswerable.clear()
     result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
     assert (result.failed, result.appended) == (None, {"con/spectus": 30})
+
+
+def test_a_token_that_may_not_list_any_run_fails_the_scan(github, make_scanner):
+    add_hourly_runs(github, "con/spectus", 3)
+    (workflow,) = github.repositories["con/spectus"].workflows
+    github.unanswerable[workflow.node_id] = REFUSAL
+    result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
+    assert "not accessible by personal access token" in result.failed
+
+
+def test_runs_that_stay_refused_do_not_fail_a_scan_whose_token_works(github, make_scanner, clock):
+    add_hourly_runs(github, "con/a", 5)
+    refused = add_hourly_runs(github, "locked/b", 12)
+    github.unanswerable |= {run.node_id: REFUSAL for run in refused}
+    scanned = config(repositories=["con/a", "locked/b"])
+    result = make_scanner()[0].scan(scanned)
+    assert (result.failed, result.appended, result.pending) == (None, {"con/a": 5}, 12)
+
+    # An hour in which nothing else is looked up
+    clock.now += datetime.timedelta(hours=1)
+    result = make_scanner()[0].scan(scanned)
+    assert (result.failed, result.appended, result.pending) == (None, {}, 12)
+    assert len(result.warnings) == 12
