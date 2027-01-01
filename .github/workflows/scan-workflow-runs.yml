@@ -1,8 +1,7 @@
 name: Scan workflow runs
 
-# Appends the finished GitHub Actions workflow runs of every repository named by `config.json` on the `config` branch
-# to the JSON Lines files of the `data` branch, then publishes what the web page reads to the `viewer` branch.
-# How a scan avoids spending rate limit on repositories that did not change is described in docs/workflow_runs/README.md.
+# Records the GitHub Actions runs of the repositories that `config.json` on the `config` branch lists.
+# How is described in https://github.com/CodyCBakerPhD/spectus-scan/blob/main/docs/workflow_runs.md.
 
 on:
   schedule:
@@ -14,150 +13,20 @@ on:
         description: 'List the last 30 days of runs of every repository, even those whose newest run looks unchanged'
         type: boolean
         default: false
-      backfill-days:
-        description: 'How far back to look on the first scan of a repository'
-        type: number
-        default: 90
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   scan:
-    name: Scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The template itself records nothing
+    if: github.repository != 'CodyCBakerPhD/spectus-template'
     permissions:
       contents: write
-      # To read runs and their jobs where there is no SPECTUS_TOKEN
       actions: read
       checks: read
-    steps:
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          path: main
-          persist-credentials: false
-
-      - name: Checkout config
-        uses: actions/checkout@v7
-        with:
-          ref: config
-          path: config
-          persist-credentials: false
-
-      - name: Look for the data branch
-        id: look
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git ls-remote --exit-code "$url" refs/heads/data > /dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          elif [[ $? -ne 2 ]]; then
-            echo "::error::Could not find out whether there is a data branch."
-            exit 1
-          fi
-
-      - name: Checkout data
-        if: steps.look.outputs.exists == 'true'
-        uses: actions/checkout@v7
-        with:
-          ref: data
-          path: data
-
-      # The first scan starts the branch, with no history shared with any other
-      - name: Start the data branch
-        if: steps.look.outputs.exists != 'true'
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init --quiet --initial-branch=data data
-          git -C data remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-
-      - name: Restore the scan cache
-        uses: actions/cache/restore@v6
-        with:
-          path: .spectus-cache
-          key: spectus-scan-${{ github.run_id }}
-          restore-keys: spectus-scan-
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-
-      - name: Install dependencies
-        working-directory: main
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install --group scan
-
-      - name: Scan
-        id: scan
-        working-directory: main
-        env:
-          # A token of your own (see README.md) raises the GraphQL rate limit from 1,000 points an hour
-          GITHUB_TOKEN: ${{ secrets.SPECTUS_TOKEN || github.token }}
-          BACKFILL_DAYS: ${{ inputs.backfill-days || 90 }}
-          FORCE: ${{ (inputs.force || github.event.schedule == '53 4 * * *') && '--force' || '' }}
-        run: >
-          python -m spectus scan
-          --config ../config/config.json
-          --data-dir ../data
-          --cache-dir ../.spectus-cache
-          --backfill-days "$BACKFILL_DAYS"
-          --time-budget-minutes 40
-          $FORCE
-
-      # Also after a scan that failed partway, since what it finished is consistent with the cache it saved
-      - name: Commit and push the new records
-        id: push
-        if: always() && hashFiles('data/data/**') != ''
-        working-directory: data
-        env:
-          APPENDED: ${{ steps.scan.outputs.appended }}
-        run: |
-          git add data
-          if git diff --cached --quiet; then
-            echo "No new records"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "Appended ${APPENDED:-new} workflow run records"
-          git push origin HEAD:data
-          echo "pushed=true" >> "$GITHUB_OUTPUT"
-
-      # Only once the records it describes are pushed, or a later scan would skip what was never saved
-      - name: Save the scan cache
-        if: always() && steps.push.outcome != 'failure' && steps.push.outcome != 'cancelled'
-        uses: actions/cache/save@v6
-        with:
-          path: .spectus-cache
-          key: spectus-scan-${{ github.run_id }}
-
-      # After every scan, new records or not, since the page says when the last one was; not after one that failed without
-      # recording anything, so that the page does not say there was one
-      - name: Publish to the viewer branch
-        if: always() && steps.push.outcome != 'failure' && (steps.scan.outcome == 'success' || steps.push.outputs.pushed == 'true')
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          # What is there already need not be uploaded again. Without it, as the first time, everything is.
-          if ! git clone --quiet --depth 1 --branch viewer "$url" viewer; then
-            rm -rf viewer
-            git init --quiet viewer
-            git -C viewer remote add origin "$url"
-          fi
-          (cd main && python -m spectus bundle --data-dir ../data --output-dir ../viewer)
-          cd viewer
-          # A single commit, replaced every time: all of it can be made again from the data branch
-          git checkout --quiet --orphan next
-          git add --all
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "Published the records for the web page"
-          git push --quiet --force origin HEAD:refs/heads/viewer
+    uses: CodyCBakerPhD/spectus-scan/.github/workflows/scan.yml@v0.1.0
+    with:
+      force: ${{ inputs.force || github.event.schedule == '53 4 * * *' }}
+    secrets:
+      SPECTUS_TOKEN: ${{ secrets.SPECTUS_TOKEN }}

@@ -1,10 +1,12 @@
 version: 2
 updates:
+  # Proposes each new version of the scanner that the workflows call
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "quarterly"
-    rebase-strategy: "disabled"
-    assignees:
-      - "CodyCBakerPhD"
-    labels: []
+      interval: "daily"
+    groups:
+      # Both workflows at once
+      spectus-scan:
+        patterns:
+          - "CodyCBakerPhD/spectus-scan*"
