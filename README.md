@@ -1,2 +1,3 @@
-# spectus-data
-Configuration of con/spectus for CodyCBakerPhD.
+# `con/spectus` (Data)
+
+Configuration of `con/spectus` for `CodyCBakerPhD`.
