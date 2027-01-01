@@ -33,6 +33,9 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      # To read runs and their jobs where there is no SPECTUS_TOKEN
+      actions: read
+      checks: read
     steps:
       - name: Checkout main
         uses: actions/checkout@v7
@@ -97,7 +100,7 @@ jobs:
         id: scan
         working-directory: main
         env:
-          # A token of your own (see docs/workflow_runs/README.md) raises the GraphQL rate limit from 1,000 points an hour
+          # A token of your own (see README.md) raises the GraphQL rate limit from 1,000 points an hour
           GITHUB_TOKEN: ${{ secrets.SPECTUS_TOKEN || github.token }}
           BACKFILL_DAYS: ${{ inputs.backfill-days || 90 }}
           FORCE: ${{ (inputs.force || github.event.schedule == '53 4 * * *') && '--force' || '' }}

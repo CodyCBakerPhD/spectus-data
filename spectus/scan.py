@@ -219,7 +219,7 @@ class Scanner:
         items: list[str],
         ask: typing.Callable[[list[str], int], list[JSON]],
         /,
-    ) -> tuple[list[tuple[str, JSON]], list[str]]:
+    ) -> tuple[list[tuple[str, JSON]], dict[str, str]]:
         """
         Ask GitHub about a batch of items, in smaller and smaller halves where it cannot answer.
 
@@ -236,8 +236,8 @@ class Scanner:
         -------
         answered : list of (str, JSON)
             Each item GitHub answered about, with its answer.
-        unanswered : list of str
-            The items it did not answer about even on their own.
+        unanswered : dict of str to str
+            The items it did not answer about even on their own, and why.
 
         """
         self._check_deadline()
@@ -246,14 +246,14 @@ class Scanner:
         except GitHubError as error:
             self._tolerate(error)
             if len(items) == 1:
-                return [], items
+                return [], {items[0]: str(error)[:300]}
             middle = len(items) // 2
             first_answered, first_unanswered = self._in_halves(items[:middle], ask)
             second_answered, second_unanswered = self._in_halves(items[middle:], ask)
-            return first_answered + second_answered, first_unanswered + second_unanswered
+            return first_answered + second_answered, first_unanswered | second_unanswered
 
         self._outages_in_a_row = 0
-        return list(zip(items, answers, strict=True)), []
+        return list(zip(items, answers, strict=True)), {}
 
     # Repositories
 
@@ -304,7 +304,7 @@ class Scanner:
                     warnings.append(f"{name}: no such repository, or it is not accessible")
                     continue
                 found.setdefault(node["nameWithOwner"].casefold(), node)
-            warnings += [f"{name}: could not be looked up" for name in unanswered]
+            warnings += [f"{name}: could not be looked up ({reason})" for name, reason in unanswered.items()]
             complete = complete and not unanswered
 
         ids = {found[key]["nameWithOwner"]: found[key]["id"] for key in sorted(found)}
@@ -465,9 +465,11 @@ class Scanner:
         while queue:
             batch, queue = queue[: queries.WORKFLOWS_PER_QUERY], queue[queries.WORKFLOWS_PER_QUERY :]
             answered, unanswered = self._in_halves(batch, ask)
-            for workflow_id in unanswered:
+            for workflow_id, reason in unanswered.items():
                 chunk.incomplete.add(repository_of[workflow_id])
-                result.warnings.append(f"{repository_of[workflow_id]}: GitHub did not list the runs of {workflow_id}")
+                result.warnings.append(
+                    f"{repository_of[workflow_id]}: GitHub did not list the runs of {workflow_id} ({reason})",
+                )
             for workflow_id, node in answered:
                 # Null for a workflow deleted since it was listed
                 runs = (node or {}).get("runs")
@@ -520,8 +522,8 @@ class Scanner:
                     chunk.pending[node_id] = batch[node_id]
                 else:
                     new_records.append(record)
-            for node_id in unanswered:
-                result.warnings.append(f"{batch[node_id]}: GitHub did not answer about the run {node_id}")
+            for node_id, reason in unanswered.items():
+                result.warnings.append(f"{batch[node_id]}: GitHub did not answer about the run {node_id} ({reason})")
                 chunk.pending[node_id] = batch[node_id]
 
             for repository, count in self._store.append(new_records).items():

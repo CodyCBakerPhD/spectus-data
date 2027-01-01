@@ -31,14 +31,30 @@ The web page of [spectus](https://github.com/CodyCBakerPhD/spectus) shows them: 
    git add config.json && git commit -m "Configured the scan" && git push -u origin config
    ```
 
-2. Optionally, add a repository secret named `SPECTUS_TOKEN` holding a personal access token.
-   The workflow's own token works for public repositories, but it is allowed only 1,000 REST requests and 1,000 GraphQL points an hour.
-   A personal access token gets 5,000 of each, and only with one do unchanged repositories cost nothing.
-   A fine-grained token with read-only access to public repositories is enough.
+2. Optionally, [add a token of your own](#a-token-of-your-own).
 3. Run **Scan workflow runs** once by hand from the Actions tab.
    The first scan looks back 90 days, and creates the `data` and `viewer` branches.
 
-Another optional secret, `CODECOV_TOKEN`, reports the test coverage to [Codecov](https://codecov.io).
+### A token of your own
+
+The workflow's own token is allowed 1,000 REST requests and 1,000 GraphQL points an hour, which is enough for a few repositories.
+A personal access token gets 5,000 of each, and only with one do unchanged repositories cost nothing.
+Add one before listing whole organizations:
+
+1. Open [Settings > Developer settings > Personal access tokens > Tokens (classic)](https://github.com/settings/tokens/new?description=spectus-data%20scan) and generate a new **classic** token.
+2. **Select no scopes at all.** Without any, a classic token can read public information and nothing else, which is all that the scan needs.
+3. Choose an expiration. Once it has expired, scans fail with `401` until it is replaced.
+4. Where an organization enforces SAML single sign-on, click **Configure SSO** next to the token and authorize it.
+5. Add the token [as a repository secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) named `SPECTUS_TOKEN`.
+
+A fine-grained token will not do: GitHub [does not support them](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations) for check runs, which is where the times of a run's jobs come from.
+
+If GitHub refuses a token something, the summary of the scan says what.
+The runs in question are looked up again by later scans, for up to 35 days, so nothing is lost if the token is replaced by then.
+
+### Coverage
+
+An optional secret, `CODECOV_TOKEN`, reports the test coverage to [Codecov](https://codecov.io).
 
 ## Your own
 

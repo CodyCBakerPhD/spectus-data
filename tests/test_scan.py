@@ -421,7 +421,8 @@ def test_a_run_github_cannot_answer_about_holds_nothing_else_up(github, make_sca
     result = make_scanner()[0].scan(config(repositories=names))
     assert result.failed is None
     assert sum(result.appended.values()) == 59
-    assert result.warnings == [f"{names[3]}: GitHub did not answer about the run {poisoned.node_id}"]
+    (warning,) = result.warnings
+    assert warning.startswith(f"{names[3]}: GitHub did not answer about the run {poisoned.node_id} (GraphQL query ")
 
     # It is asked about again until GitHub does answer
     github.unanswerable.clear()
@@ -435,7 +436,10 @@ def test_a_workflow_github_cannot_list_the_runs_of_is_tried_again(github, make_s
     github.unanswerable[workflow.node_id] = BAD_GATEWAY
     result = make_scanner()[0].scan(config(repositories=names))
     assert sorted(result.appended) == [name for name in names if name != names[2]]
-    assert result.warnings == [f"{names[2]}: GitHub did not list the runs of {workflow.node_id}"]
+    (warning,) = result.warnings
+    assert warning.startswith(
+        f"{names[2]}: GitHub did not list the runs of {workflow.node_id} (GraphQL query returned 502",
+    )
 
     github.unanswerable.clear()
     result = make_scanner()[0].scan(config(repositories=names))
@@ -472,7 +476,9 @@ def test_a_listed_repository_that_cannot_be_looked_up_is_skipped_with_a_warning(
     github.unanswerable["locked"] = graphql_error(type="FORBIDDEN")
     result = make_scanner()[0].scan(config(repositories=["con/spectus", "locked/tool"]))
     assert result.appended == {"con/spectus": 2}
-    assert result.warnings == ["locked/tool: could not be looked up"]
+    (warning,) = result.warnings
+    assert warning.startswith("locked/tool: could not be looked up (")
+    assert "FORBIDDEN" in warning
 
     result = make_scanner()[0].scan(config(repositories=["locked/tool"]))
     assert result.failed == "none of the configured repositories could be looked up"
