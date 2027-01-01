@@ -1,5 +1,46 @@
 {
     "$defs": {
+        "FileParts": {
+            "additionalProperties": false,
+            "description": "The number of parts a file is in.",
+            "properties": {
+                "count": {
+                    "description": "In how many parts it is.",
+                    "minimum": 2,
+                    "type": "integer"
+                },
+                "file": {
+                    "description": "The file, as `{owner}/{YYYYMM}`.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "file",
+                "count"
+            ],
+            "title": "FileParts",
+            "type": "object"
+        },
+        "FileParts__identifier_optional": {
+            "additionalProperties": false,
+            "description": "The number of parts a file is in.",
+            "properties": {
+                "count": {
+                    "description": "In how many parts it is.",
+                    "minimum": 2,
+                    "type": "integer"
+                },
+                "file": {
+                    "description": "The file, as `{owner}/{YYYYMM}`.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "count"
+            ],
+            "title": "FileParts",
+            "type": "object"
+        },
         "Manifest": {
             "additionalProperties": false,
             "description": "The contents of the `viewer` branch.",
@@ -13,6 +54,25 @@
                     "description": "When the bundle was made, which is right after a scan.",
                     "format": "date-time",
                     "type": "string"
+                },
+                "parts": {
+                    "additionalProperties": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/FileParts__identifier_optional"
+                            },
+                            {
+                                "description": "In how many parts it is.",
+                                "minimum": 2,
+                                "type": "integer"
+                            }
+                        ]
+                    },
+                    "description": "In how many parts each `{owner}/{YYYYMM}` is that is in more than one.",
+                    "type": [
+                        "object",
+                        "null"
+                    ]
                 },
                 "repositories": {
                     "additionalProperties": {
@@ -105,6 +165,25 @@
             "description": "When the bundle was made, which is right after a scan.",
             "format": "date-time",
             "type": "string"
+        },
+        "parts": {
+            "additionalProperties": {
+                "anyOf": [
+                    {
+                        "$ref": "#/$defs/FileParts__identifier_optional"
+                    },
+                    {
+                        "description": "In how many parts it is.",
+                        "minimum": 2,
+                        "type": "integer"
+                    }
+                ]
+            },
+            "description": "In how many parts each `{owner}/{YYYYMM}` is that is in more than one.",
+            "type": [
+                "object",
+                "null"
+            ]
         },
         "repositories": {
             "additionalProperties": {

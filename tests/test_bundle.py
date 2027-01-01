@@ -73,6 +73,20 @@ def test_a_bundle_replaces_the_one_before_it_but_not_its_checkout(data_dir, outp
     assert ids(output_dir / "con/202610.jsonl") == [1]
 
 
+def test_a_file_too_large_for_github_goes_on_in_parts(data_dir, output_dir, monkeypatch):
+    runs = [record(index, f"con/{'ab'[index % 2]}") for index in range(1, 11)]
+    DataStore(data_dir).append([*runs, record(11, "dandi/c")])
+    line = len((data_dir / "data/dandi/c/202610.jsonl").read_bytes())
+    monkeypatch.setattr("spectus.bundle.LARGEST_FILE", 4 * line)
+
+    manifest = write_bundle(data_dir=data_dir, output_dir=output_dir, now=NOW)
+    assert manifest["parts"] == {"con/202610": 3}
+    parts = [output_dir / f"con/202610{part}.jsonl" for part in ("", ".2", ".3")]
+    assert all(path.stat().st_size <= 4 * line for path in parts)
+    assert sorted(run_id for path in parts for run_id in ids(path)) == list(range(1, 11))
+    assert len(list(output_dir.rglob("*.jsonl"))) == 4
+
+
 def test_there_is_a_manifest_before_there_are_records(data_dir, output_dir):
     assert write_bundle(data_dir=data_dir, output_dir=output_dir, now=NOW)["repositories"] == {}
 

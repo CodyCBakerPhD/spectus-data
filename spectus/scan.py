@@ -54,6 +54,8 @@ REPOSITORIES_PER_LOOKUP = 50
 REST_THREADS = 8
 # Far more than it takes to narrow a batch down to an item GitHub cannot answer about: GitHub itself must be down
 OUTAGES_IN_A_ROW = 25
+# As many runs as it takes, with not one answered about, to say that the token is not allowed to read them
+REFUSED_RUNS = 10
 
 T = typing.TypeVar("T")
 
@@ -109,6 +111,9 @@ class ScanResult:
     # Old name to new name
     renamed: dict[str, str] = dataclasses.field(default_factory=dict)
     pending: int = 0
+    # How many runs GitHub answered about, and why it did not about each of the others
+    answered: int = 0
+    refusals: list[str] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
     stopped_early: str | None = None
     # Why the scan gave up, where waiting for the next one may not help
@@ -197,6 +202,8 @@ class Scanner:
             result.failed = str(exception)
 
         self._cache.save()
+        if result.failed is None and not result.answered and len(result.refusals) >= REFUSED_RUNS:
+            result.failed = f"GitHub answered about none of {len(result.refusals)} runs: {result.refusals[0]}"
         result.pending = sum(len(state["pending"]) for state in self._cache.state.values())
         return result
 
@@ -522,6 +529,8 @@ class Scanner:
                     chunk.pending[node_id] = batch[node_id]
                 else:
                     new_records.append(record)
+            result.answered += len(answered)
+            result.refusals += unanswered.values()
             for node_id, reason in unanswered.items():
                 result.warnings.append(f"{batch[node_id]}: GitHub did not answer about the run {node_id} ({reason})")
                 chunk.pending[node_id] = batch[node_id]

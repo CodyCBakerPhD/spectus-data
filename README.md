@@ -58,6 +58,11 @@ An optional secret, `CODECOV_TOKEN`, reports the test coverage to [Codecov](http
 
 ## Your own
 
-To record other repositories, copy this one (with **Use this template**, or as a fork) under any name, and follow the setup above.
+To record other repositories, make a repository of your own from this one, and follow the setup above in it:
+
+- with [**Use this template**](https://github.com/CodyCBakerPhD/spectus-data/generate), which starts one with a copy of `main`; or
+- as a fork, of the `main` branch only.
+  GitHub turns scheduled workflows off in a fork: enable `Scan workflow runs` and `Validate config` in its Actions tab.
+
 It has to be public, since the page reads it without signing in.
-Then open the page with `?source=` and the name of your copy; `?source=dandi` is short for `?source=dandi/spectus-data`.
+If it is called `spectus-data`, as is usual, `?source=` and your name opens the page on it: `?source=dandi` is short for `?source=dandi/spectus-data`.

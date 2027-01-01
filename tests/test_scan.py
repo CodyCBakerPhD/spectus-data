@@ -770,3 +770,17 @@ def test_unexplained_errors_throughout_are_an_outage(github, make_scanner):
         github.unanswerable[workflow.node_id] = graphql_error(message="Something went wrong while executing your query")
     result = make_scanner()[0].scan(config(repositories=names))
     assert "Something went wrong" in result.failed
+
+
+def test_a_token_that_may_not_read_any_run_fails_the_scan(github, make_scanner):
+    refusal = graphql_error(type="FORBIDDEN", message="Resource not accessible by personal access token")
+    for run in add_hourly_runs(github, "con/spectus", 30):
+        github.unanswerable[run.node_id] = refusal
+    result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
+    assert "none of 30 runs" in result.failed
+    assert "not accessible by personal access token" in result.failed
+
+    # They are recorded once it may
+    github.unanswerable.clear()
+    result = make_scanner()[0].scan(config(repositories=["con/spectus"]))
+    assert (result.failed, result.appended) == (None, {"con/spectus": 30})

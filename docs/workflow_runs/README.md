@@ -83,7 +83,8 @@ The `viewer` branch holds the records once more, in a form that takes a static p
 
 - `{owner}/{YYYYMM}.jsonl`: the records of every repository of an owner for the runs created in a month, in the same form as on the `data` branch.
   Each is given the name its repository has now.
-- `manifest.json`: when the files were made, and the months each repository has records for.
+  A file that would exceed 50 MB goes on in `{owner}/{YYYYMM}.2.jsonl` and so on, since GitHub refuses very large ones.
+- `manifest.json`: when the files were made, and the months each repository has records for, and which files are in several parts.
   Its schema is [`schemas/manifest.yaml`](../../schemas/manifest.yaml), with its JSON Schema export beside it.
 
 It is a single commit that is replaced after every scan, since all of it can be made again from the `data` branch:
@@ -151,7 +152,7 @@ python -m pip install --group test
 python -m pytest
 ```
 
-The tests run the scan against an in-memory GitHub (`tests/python/fake_github.py`) that answers the REST and GraphQL requests a scan makes, ETags and failures included.
+The tests run the scan against an in-memory GitHub (`tests/fake_github.py`) that answers the REST and GraphQL requests a scan makes, ETags and failures included.
 
 After changing a LinkML schema, regenerate its JSON Schema export:
 
